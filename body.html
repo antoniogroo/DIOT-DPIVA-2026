@@ -1,0 +1,108 @@
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Generador DIOT</h1>
+      <p class="sub">Declaración Informativa de Operaciones con Terceros. Carga el reporte de facturas recibidas y obtén el archivo de carga masiva con el layout de 54 campos vigente desde 2025.</p>
+    </div>
+    <div class="meta">Layout SAT 2025 en adelante<br>El archivo se procesa en tu navegador</div>
+  </header>
+
+  <div class="secbar" id="secbar">
+    <span class="secitem">Sin conexión a servidores: tu Excel nunca sale de este equipo.</span>
+    <label class="inl"><input type="checkbox" id="optRecordar" checked> Recordar datos de extranjeros en este equipo</label>
+    <label class="inl">Borrar todo tras <select id="optIdle"><option value="10">10 min</option><option value="15" selected>15 min</option><option value="30">30 min</option><option value="0">nunca</option></select> sin uso</label>
+    <button class="btn ghost sm" id="wipeBtn" type="button">Borrar todo ahora</button>
+  </div>
+  <div class="note ok" id="wipeMsg" role="status" hidden></div>
+
+  <section>
+    <h2><span class="n">1</span>Reporte de facturas recibidas</h2>
+    <div class="drop" id="drop">
+      <p><b id="fileName">Arrastra aquí tu archivo de Excel</b><br><span class="sub" id="fileHint">.xlsx, .xls o .csv, una factura por renglón</span></p>
+      <div class="row">
+        <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+        <button class="btn" id="pick" type="button">Elegir archivo</button>
+        <button class="btn ghost" id="sampleBtn" type="button">Ver ejemplo</button>
+      </div>
+    </div>
+    <div class="row">
+      <label class="inl">Hoja <select id="sheet"></select></label>
+      <label class="inl">Fila de encabezados <input type="number" id="hdrRow" min="1" value="1" class="w-sm"></label>
+      <span class="sub m0" id="hdrInfo"></span>
+    </div>
+    <div class="note warn" id="sampleBanner">Datos de ejemplo inventados. Carga tu archivo para trabajar con tus facturas.</div>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Conceptos de IVA y reglas</h2>
+    <div>
+      <div class="lbl">Columnas relacionadas con IVA encontradas</div>
+      <div class="chips mt8" id="ivaChips"></div>
+    </div>
+    <details>
+      <summary>Ver o cambiar la asignación de columnas</summary>
+      <div class="map mt14" id="map"></div>
+    </details>
+    <div class="row">
+      <label class="inl"><input type="checkbox" id="optBloque" checked> Sólo facturas antes de la primera fila de totales</label>
+      <label class="inl"><input type="checkbox" id="optCancel" checked> Excluir canceladas</label>
+      <label class="inl"><input type="checkbox" id="optOtros" checked> Excluir pagos, nómina y traslados</label>
+      <label class="inl"><input type="checkbox" id="optExento" checked> Calcular exento por diferencia</label>
+      <label class="inl"><input type="checkbox" id="optTC" checked> Convertir moneda extranjera a pesos</label>
+      <label class="inl">Notas de crédito
+        <select id="optEgreso"><option value="restar">Restar del mes</option><option value="dev">Reportar como devoluciones</option><option value="excluir">Excluir</option></select>
+      </label>
+      <label class="inl">Manifiesto (campo 54)
+        <select id="optManif"><option value="01">01 Sí se dio efectos fiscales</option><option value="02">02 No</option></select>
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Tabla dinámica por proveedor</h2>
+    <div class="stats" id="stats"></div>
+    <div class="note bad" id="errBanner" hidden></div>
+    <div class="note warn" id="extBanner" hidden><span id="extText"></span> <button class="btn link" id="extOpen" type="button">Completar datos</button></div>
+    <div class="note ok" id="blockInfo" hidden></div>
+    <div class="tbl"><table id="pivot"></table></div>
+    <details id="despuesBox" hidden>
+      <summary id="despuesSum"></summary>
+      <div class="tbl mt10"><table id="despuesTbl"></table></div>
+    </details>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Archivo para carga masiva</h2>
+    <div class="row">
+      <label class="inl">Nombre <input type="text" id="outName" value="DIOT_YYMM.txt" class="w-lg"></label>
+      <button class="btn" id="dlTxt" type="button">Descargar TXT</button>
+      <button class="btn ghost" id="dlXlsx" type="button">Descargar tabla (.xlsx)</button>
+      <button class="btn ghost" id="copyTxt" type="button">Copiar TXT</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+    <pre id="txtPrev"></pre>
+    <ul class="notes">
+      <li>54 campos separados por pipe, importes en pesos sin decimales, codificación UTF-8 (especificación del SAT para ejercicios 2025 en adelante).</li>
+      <li>Tipo de tercero: 04 nacional, 05 extranjero, 15 global. XAXX010101000 se reporta como 15 con operación 87 (operaciones globales).</li>
+      <li>Operación nacional: 02, 03, 06, 08 o 85. Operación extranjera: 02, 03 o 07. Se elige por proveedor en la tabla o en el cuestionario de extranjeros.</li>
+      <li>Campos llenados: 8 a 17 valor de actos y devoluciones, 18 a 27 IVA acreditable, 48 IVA retenido, 49 y 50 exentos, 51 tasa 0%, 52 y 53 no objeto, 54 manifiesto.</li>
+      <li>El IVA se redondea primero (0.5 sube) y la base se obtiene del IVA redondeado: IVA ÷ 0.16 o ÷ 0.08.</li>
+      <li>Los datos que captures de proveedores extranjeros y los tipos de operación se recuerdan en este navegador para el siguiente mes.</li>
+    </ul>
+  </section>
+</div>
+
+<dialog id="extDlg">
+  <form method="dialog" class="dlg" id="extForm">
+    <header>
+      <h2>Proveedores extranjeros</h2>
+      <p class="sub mt4">El SAT pide estos datos para cada proveedor extranjero (tipo de tercero 05). Revisa el tipo de operación y dónde se reportan los importes.</p>
+    </header>
+    <div class="body" id="extBody"></div>
+    <footer>
+      <span class="msg push" id="extMsg"></span>
+      <button class="btn ghost" value="cancel" type="submit">Cerrar</button>
+      <button class="btn" id="extSave" type="button">Guardar</button>
+    </footer>
+  </form>
+</dialog>
