@@ -69,6 +69,23 @@ index = f"""<!doctype html>
 with open(os.path.join(ROOT, "index.html"), "w", encoding="utf-8") as fh:
     fh.write(index)
 
+def ascii_js(src):
+    """Escapa todo carácter no ASCII como \\uXXXX (válido en cadenas, regex, identificadores y comentarios de JS)."""
+    out = []
+    for ch in src:
+        o = ord(ch)
+        if o < 128:
+            out.append(ch)
+        elif o <= 0xFFFF:
+            out.append("\\u%04x" % o)
+        else:
+            o -= 0x10000
+            out.append("\\u%04x\\u%04x" % (0xD800 + (o >> 10), 0xDC00 + (o & 0x3FF)))
+    return "".join(out)
+
+
+vendor = ascii_js(vendor)
+
 os.makedirs(os.path.join(ROOT, "dist"), exist_ok=True)
 artifact = f"""<title>Generador DIOT</title>
 <meta name="claude:viewport-fit-sides" content="cover">
