@@ -18,6 +18,15 @@ const MEX=new Set(["MEX","MEXICO","MX"]);
 
 const OPS_NAC=[["85","85 Otros"],["02","02 Enajenación de bienes"],["03","03 Servicios profesionales"],["06","06 Uso o goce temporal de bienes"],["08","08 Importación por transferencia virtual"]];
 const OPS_EXT=[["03","03 Servicios profesionales"],["02","02 Enajenación de bienes"],["07","07 Importación de bienes o servicios"]];
+// Layout anterior (declaraciones del ejercicio 2024 y anteriores): catálogos más cortos
+const OPS_NAC_ANT=[["85","85 Otros"],["03","03 Servicios profesionales"],["06","06 Uso o goce temporal de bienes"]];
+const OPS_EXT_ANT=[["03","03 Servicios profesionales"],["85","85 Otros"]];
+function anterior(){ return $("optLayout").value==="anterior"; }
+function opsNac(){ return anterior()?OPS_NAC_ANT:OPS_NAC; }
+function opsExt(){ return anterior()?OPS_EXT_ANT:OPS_EXT; }
+function opField(){ return anterior()?"opa":"op"; } // el tipo de operación se recuerda por separado para cada layout
+function nCampos(){ return anterior()?23:54; }
+function destinos(){ return anterior()?[["int","Importación de bienes y servicios (campo 16)"],["adu","Importación de bienes tangibles por aduana (campo 16)"],["nac","Actos pagados en territorio nacional (campo 8)"]]:DESTINOS; }
 const DESTINOS=[["int","Importación de intangibles y servicios (campos 16 y 26)"],["adu","Importación por aduana de bienes tangibles (campos 14 y 24)"],["nac","Actos pagados en territorio nacional (campos 12 y 22)"]];
 
 const FIELDS=[
@@ -49,7 +58,7 @@ const STORE_KEY="diot-proveedores-v1";
 const MAX_FILE_MB=15, MAX_ROWS=40000; // 40,000 = límite de registros de la carga masiva del SAT
 // Quita pipes, saltos de línea y caracteres de control: un "|" en un nombre rompería el layout de 54 campos.
 function clean(v,max){ return String(v==null?"":v).normalize("NFC").replace(/[|\u0000-\u001f\u007f-\u009f\u2028\u2029]/g," ").replace(/\s+/g," ").trim().slice(0,max||300); }
-const MEMO_FIELDS={op:2,dest:3,idf:40,nom:300,pais:3,jur:300};
+const MEMO_FIELDS={op:2,opa:2,dest:3,idf:40,nom:300,pais:3,jur:300};
 function loadMemo(){
   const out=Object.create(null);
   try{
@@ -191,10 +200,11 @@ function build(){
   list.forEach(g=>{
     const mm=memo[g.key]||{};
     g.flags=[];
+    const mop=mm[opField()];
     if(g.tt==="15"){ g.op="87"; }
-    else if(g.tt==="04"){ g.op=mm.op&&OPS_NAC.some(o=>o[0]===mm.op)?mm.op:"85"; if(!RFC_MX.test(g.rfc)) g.flags.push(["bad","RFC inválido"]); }
+    else if(g.tt==="04"){ g.op=mop&&opsNac().some(o=>o[0]===mop)?mop:"85"; if(!RFC_MX.test(g.rfc)) g.flags.push(["bad","RFC inválido"]); }
     else {
-      g.op=mm.op&&OPS_EXT.some(o=>o[0]===mm.op)?mm.op:"";
+      g.op=mop&&opsExt().some(o=>o[0]===mop)?mop:"";
       g.extNom=(mm.nom!=null?mm.nom:g.nombre).slice(0,300);
       g.extIdf=(mm.idf!=null?mm.idf:g.idf).slice(0,40);
       g.extPais=(mm.pais&&PAISES_SAT[mm.pais]?mm.pais:"")||(g.pais&&g.pais!=="?"&&g.pais!=="MEX"?g.pais:"");
@@ -206,14 +216,28 @@ function build(){
     const r={}; AMOUNT_KEYS.forEach(k=>{ r[k]=roundSAT(g.s[k]); r["d"+k]=roundSAT(g.d[k]); });
     if(AMOUNT_KEYS.some(k=>r[k]<0)) g.flags.push(["bad","Saldo negativo: revisar"]);
     g.r=r;
-    const A=new Array(54).fill("");
+    const A=new Array(nCampos()).fill("");
     const set=(campo,val)=>{ if(val>0) A[campo-1]=String(val); };
     A[0]=g.tt; A[1]=g.op||"";
     if(g.tt==="05"){ A[2]=RFC_MX.test(g.rfc)&&g.rfc!=="XEXX010101000"?g.rfc:""; A[3]=clean(g.extIdf,40); A[4]=clean(g.extNom,300); A[5]=/^[A-Z]{3}$/.test(g.extPais)?g.extPais:""; A[6]=g.extPais==="ZZZ"?clean(g.extJur,300):""; }
     else A[2]=clean(g.rfc,13);
+    const dest=g.tt==="05"?g.dest:"nac";
+    if(anterior()){
+      // ---- Layout anterior: 23 campos (ejercicio 2024 y anteriores) ----
+      // 8/9 actos 16% e IVA no acreditable; 10/11 sin uso; 12/13 frontera norte; 14/15 frontera sur;
+      // 16/17 importación 16% (sólo extranjeros); 18 importación exenta; 19 exentos; 20 tasa 0%;
+      // 21 no objeto; 22 IVA retenido; 23 IVA de devoluciones, descuentos y bonificaciones.
+      // Todo el IVA se considera acreditable, por eso los campos de IVA no acreditable van vacíos.
+      const imp=g.tt==="05"&&dest!=="nac";
+      set(imp?16:8,base16(r.i16));
+      set(12,base8(r.i8n)); set(14,base8(r.i8s));
+      set(imp?18:19,r.bex); set(20,r.b0); set(21,r.nobj); set(22,r.ret);
+      set(23,r.di16+r.di8n+r.di8s);
+      if(A.slice(7).every(x=>x==="")) g.flags.push(["warn","Sin importes"]);
+      g.campos=A; lines.push(A.join("|")); return;
+    }
     // IVA neto (si las devoluciones se reportan aparte, el IVA acreditable es neto de ellas)
     const iva16=Math.max(0,r.i16-r.di16), iva8n=Math.max(0,r.i8n-r.di8n), iva8s=Math.max(0,r.i8s-r.di8s);
-    const dest=g.tt==="05"?g.dest:"nac";
     const B={nac:[12,13,22],adu:[14,15,24],int:[16,17,26]}[dest];
     set(8,base8(r.i8n)); set(9,base8(r.di8n)); set(18,iva8n);
     set(10,base8(r.i8s)); set(11,base8(r.di8s)); set(20,iva8s);
@@ -228,7 +252,7 @@ function build(){
     lines.push(A.join("|"));
   });
   let yymm=null,max=0; for(const k in months){ if(months[k]>max){max=months[k];yymm=k;} }
-  return {list,lines,ex,leidas,yymm,despues,firstRow,lastRow,cutRow,pendientes,convertidas};
+  return {list,lines,ex,leidas,yymm,despues,firstRow,lastRow,cutRow,pendientes,convertidas,layout:$("optLayout").value};
 }
 
 // ---------- Render ----------
@@ -260,8 +284,8 @@ function renderChips(){
 function stat(k,v){const d=el("div","stat"); d.appendChild(el("div","v",v)); d.appendChild(el("div","k",k)); return d;}
 function opSelect(g){
   const s=el("select"); s.setAttribute("aria-label","Tipo de operación de "+g.rfc);
-  OPS_NAC.forEach(o=>s.appendChild(new Option(o[1],o[0]))); s.value=g.op;
-  s.addEventListener("change",()=>{ setMemo(g.key,{op:s.value}); recompute(); });
+  opsNac().forEach(o=>s.appendChild(new Option(o[1],o[0]))); s.value=g.op;
+  s.addEventListener("change",()=>{ setMemo(g.key,{[opField()]:s.value}); recompute(); });
   return s;
 }
 function recompute(){
@@ -299,7 +323,7 @@ function recompute(){
     const op=el("td");
     if(g.tt==="04") op.appendChild(opSelect(g));
     else if(g.tt==="15") op.textContent="87 Operaciones globales";
-    else { const b=el("button","btn link",g.op?(OPS_EXT.find(o=>o[0]===g.op)||[0,g.op])[1]:"Elegir…"); b.type="button"; b.addEventListener("click",()=>openExt(g.key)); op.appendChild(b); }
+    else { const b=el("button","btn link",g.op?(opsExt().find(o=>o[0]===g.op)||[0,g.op])[1]:"Elegir…"); b.type="button"; b.addEventListener("click",()=>openExt(g.key)); op.appendChild(b); }
     tr.appendChild(op);
     const net=k=>r[k]-r["d"+k];
     const vals=[g.n,net("i16"),base16(r.i16)-base16(r.di16),net("i8n")+net("i8s"),net("ret"),net("bex"),net("b0"),net("nobj")];
@@ -326,6 +350,15 @@ function recompute(){
     t.appendChild(b);
   } else db.hidden=true;
 
+  // Layout sugerido según el ejercicio de las facturas
+  const ln=$("layoutNote"), y=res.yymm?2000+Number(res.yymm.slice(0,2)):null;
+  if(y&&((y<=2024&&!anterior())||(y>=2025&&anterior()))){
+    ln.hidden=false;
+    $("layoutNoteText").textContent="Las facturas son del ejercicio "+y+". Para ese ejercicio el SAT pide el layout "+(y<=2024?"anterior (23 campos)":"vigente (54 campos)")+".";
+    $("layoutFix").dataset.to=y<=2024?"anterior":"vigente";
+  } else ln.hidden=true;
+  $("layoutInfo").textContent=anterior()?"23 campos por renglón · ejercicio 2024 y anteriores":"54 campos por renglón · ejercicio 2025 en adelante";
+
   pre.textContent=res.lines.join("\n")||"(sin renglones)";
   const yymm=res.yymm||(d=>String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,"0"))(new Date());
   const on=$("outName"); if(!on.dataset.touched) on.value="DIOT_"+yymm+".txt";
@@ -341,9 +374,9 @@ function openExt(focusKey){
     const hd=el("div","hd"); hd.appendChild(el("b",null,g.nombre||g.rfc));
     hd.appendChild(el("span","sub",g.n+" facturas · IVA 16% "+fmt0.format(g.r.i16)+(g.r.nobj?" · No objeto "+fmt0.format(g.r.nobj):""))); box.appendChild(hd);
     const fld=(label,node)=>{const l=el("label"); l.appendChild(document.createTextNode(label)); l.appendChild(node); box.appendChild(l); return node;};
-    const op=el("select"); op.dataset.f="op"; op.appendChild(new Option("Elige…","")); OPS_EXT.forEach(o=>op.appendChild(new Option(o[1],o[0]))); op.value=g.op||"";
+    const op=el("select"); op.dataset.f=opField(); op.appendChild(new Option("Elige…","")); opsExt().forEach(o=>op.appendChild(new Option(o[1],o[0]))); op.value=g.op||"";
     fld("Tipo de operación (campo 2)",op);
-    const dest=el("select"); dest.dataset.f="dest"; DESTINOS.forEach(o=>dest.appendChild(new Option(o[1],o[0]))); dest.value=g.dest;
+    const dest=el("select"); dest.dataset.f="dest"; destinos().forEach(o=>dest.appendChild(new Option(o[1],o[0]))); dest.value=g.dest;
     op.addEventListener("change",()=>{ if(op.value==="02") dest.value="adu"; else if(op.value==="03") dest.value="int"; });
     fld("¿Dónde se reportan los importes?",dest);
     const idf=el("input"); idf.type="text"; idf.maxLength=40; idf.dataset.f="idf"; idf.value=g.extIdf||""; fld("Número de identificación fiscal (campo 4)",idf);
@@ -363,7 +396,7 @@ $("extSave").addEventListener("click",()=>{
   $("extBody").querySelectorAll(".ext").forEach(box=>{
     const k=box.dataset.key, o={};
     box.querySelectorAll("[data-f]").forEach(i=>{o[i.dataset.f]=i.value.trim(); i.classList.remove("miss");});
-    ["op","idf","nom","pais"].forEach(f=>{ if(!o[f]){faltan++; box.querySelector('[data-f="'+f+'"]').classList.add("miss");} });
+    [opField(),"idf","nom","pais"].forEach(f=>{ if(!o[f]){faltan++; box.querySelector('[data-f="'+f+'"]').classList.add("miss");} });
     if(o.pais==="ZZZ"&&!o.jur){faltan++; box.querySelector('[data-f="jur"]').classList.add("miss");}
     setMemo(k,o);
   });
@@ -386,7 +419,11 @@ function loadWorkbook(wb,name,isSample){
   $("fileName").textContent=isSample?"Arrastra aquí tu archivo de Excel":name;
   $("fileHint").textContent=isSample?".xlsx, .xls o .csv, una factura por renglón":"Archivo cargado. Puedes cargar otro cuando quieras.";
   $("outName").dataset.touched="";
+  $("optLayout").dataset.touched="";
   useSheet(pick,null);
+  // Elige el layout según el ejercicio de las facturas, salvo que el usuario ya lo haya cambiado a mano
+  if(!isSample&&state.result&&state.result.yymm){ const y=2000+Number(state.result.yymm.slice(0,2)); const want=y<=2024?"anterior":"vigente";
+    if($("optLayout").value!==want){ $("optLayout").value=want; syncLayoutUI(); recompute(); } }
   if(!isSample){ $("wipeMsg").hidden=true; armIdle(); }
   if(!isSample&&state.result&&state.result.pendientes) openExt(null);
 }
@@ -464,8 +501,8 @@ $("dlXlsx").addEventListener("click",()=>{ const r=state.result; if(!r||!r.list)
   const H=["RFC","Proveedor","Tipo de tercero","Tipo de operación","País","Facturas","IVA 16%","IVA 8% norte","IVA 8% sur","IVA retenido","Exento","Tasa 0%","No objeto"];
   const aoa=[H,...r.list.map(g=>[g.rfc,g.tt==="05"?(g.extNom||g.nombre):g.nombre,g.tt,g.op,g.tt==="05"?g.extPais:"",g.n,g.s.i16-g.d.i16,g.s.i8n-g.d.i8n,g.s.i8s-g.d.i8s,g.s.ret-g.d.ret,g.s.bex-g.d.bex,g.s.b0-g.d.b0,g.s.nobj-g.d.nobj])];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),"Tabla dinámica");
-  const camposH=Array.from({length:54},(_,i)=>"Campo "+(i+1));
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([camposH,...r.list.map(g=>g.campos)]),"Layout 54 campos");
+  const camposH=Array.from({length:nCampos()},(_,i)=>"Campo "+(i+1));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([camposH,...r.list.map(g=>g.campos)]),"Layout "+nCampos()+" campos");
   saveFile(txtName().replace(/\.txt$/i,"")+"_tabla.xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})])); });
 $("copyTxt").addEventListener("click",()=>{ const r=state.result; if(!r||!r.lines||blocked()) return; const t=r.lines.join("\r\n");
   const ok=()=>{$("msg").textContent="TXT copiado. Pégalo en el Bloc de notas y guárdalo con codificación UTF-8.";};
@@ -482,8 +519,13 @@ drop.addEventListener("drop",e=>{const f=e.dataTransfer.files[0]; if(f) readFile
 $("sampleBtn").addEventListener("click",()=>loadWorkbook(sampleWorkbook(),"",true));
 $("sheet").addEventListener("change",e=>useSheet(e.target.value,null));
 $("hdrRow").addEventListener("change",e=>{const v=Math.max(1,parseInt(e.target.value,10)||1); useSheet(state.sheetName,v-1);});
+$("optLayout").addEventListener("change",()=>{ $("optLayout").dataset.touched="1"; syncLayoutUI(); recompute(); });
 ["optBloque","optCancel","optEgreso","optOtros","optExento","optTC","optManif"].forEach(id=>$(id).addEventListener("change",()=>{renderChips();recompute();}));
 $("outName").addEventListener("input",e=>{e.target.dataset.touched="1";});
+
+// ---------- Layout ----------
+function syncLayoutUI(){ $("manifWrap").hidden=anterior(); }
+$("layoutFix").addEventListener("click",e=>{ $("optLayout").value=e.currentTarget.dataset.to; syncLayoutUI(); recompute(); });
 
 // ---------- Borrado de datos ----------
 function wipe(motivo){

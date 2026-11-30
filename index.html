@@ -8,16 +8,16 @@
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta name="robots" content="noindex,nofollow">
 <title>Generador DIOT</title>
-<link rel="stylesheet" href="styles.css" integrity="sha384-gnmh+C7Vlccb6jU97UgLmR6gmfCR+oerI8jmnhjR/1m4/VyB5oHwK+BfcpziR0iJ">
+<link rel="stylesheet" href="styles.css" integrity="sha384-YaclEflC3UvfZJD0o3OyhO9VSJ8xNlVtcDQhNMg16UrN8ZVRCVqH5KMzlyNdpM4y">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
       <h1>Generador DIOT</h1>
-      <p class="sub">Declaración Informativa de Operaciones con Terceros. Carga el reporte de facturas recibidas y obtén el archivo de carga masiva con el layout de 54 campos vigente desde 2025.</p>
+      <p class="sub">Declaración Informativa de Operaciones con Terceros. Carga el reporte de facturas recibidas y obtén el archivo de carga masiva con el layout vigente (54 campos) o el anterior (23 campos, ejercicio 2024 y anteriores).</p>
     </div>
-    <div class="meta">Layout SAT 2025 en adelante<br>El archivo se procesa en tu navegador</div>
+    <div class="meta">Layouts SAT vigente y anterior<br>El archivo se procesa en tu navegador</div>
   </header>
 
   <div class="secbar" id="secbar">
@@ -65,7 +65,7 @@
       <label class="inl">Notas de crédito
         <select id="optEgreso"><option value="restar">Restar del mes</option><option value="dev">Reportar como devoluciones</option><option value="excluir">Excluir</option></select>
       </label>
-      <label class="inl">Manifiesto (campo 54)
+      <label class="inl" id="manifWrap">Manifiesto (campo 54)
         <select id="optManif"><option value="01">01 Sí se dio efectos fiscales</option><option value="02">02 No</option></select>
       </label>
     </div>
@@ -87,6 +87,13 @@
   <section>
     <h2><span class="n">4</span>Archivo para carga masiva</h2>
     <div class="row">
+      <label class="inl">Layout
+        <select id="optLayout"><option value="vigente">Vigente: ejercicio 2025 en adelante</option><option value="anterior">Anterior: ejercicio 2024 y anteriores</option></select>
+      </label>
+      <span class="sub m0" id="layoutInfo"></span>
+    </div>
+    <div class="note warn" id="layoutNote" hidden><span id="layoutNoteText"></span> <button class="btn link" id="layoutFix" type="button">Cambiar de layout</button></div>
+    <div class="row">
       <label class="inl">Nombre <input type="text" id="outName" value="DIOT_YYMM.txt" class="w-lg"></label>
       <button class="btn" id="dlTxt" type="button">Descargar TXT</button>
       <button class="btn ghost" id="dlXlsx" type="button">Descargar tabla (.xlsx)</button>
@@ -95,7 +102,8 @@
     <div class="msg" id="msg" role="status"></div>
     <pre id="txtPrev"></pre>
     <ul class="notes">
-      <li>54 campos separados por pipe, importes en pesos sin decimales, codificación UTF-8 (especificación del SAT para ejercicios 2025 en adelante).</li>
+      <li>Layout vigente: 54 campos separados por pipe, importes en pesos sin decimales, codificación UTF-8 (especificación del SAT para ejercicios 2025 en adelante).</li>
+      <li>Layout anterior (ejercicio 2024 y anteriores): 23 campos. Operación nacional 03, 06 u 85; extranjera 03 u 85. Campo 8 actos al 16%, 12 frontera norte, 14 frontera sur, 16 importación, 18 y 19 exentos, 20 tasa 0%, 21 no objeto, 22 IVA retenido y 23 IVA de devoluciones. El IVA se considera acreditable, así que los campos de IVA no acreditable van vacíos.</li>
       <li>Tipo de tercero: 04 nacional, 05 extranjero, 15 global. XAXX010101000 se reporta como 15 con operación 87 (operaciones globales).</li>
       <li>Operación nacional: 02, 03, 06, 08 o 85. Operación extranjera: 02, 03 o 07. Se elige por proveedor en la tabla o en el cuestionario de extranjeros.</li>
       <li>Campos llenados: 8 a 17 valor de actos y devoluciones, 18 a 27 IVA acreditable, 48 IVA retenido, 49 y 50 exentos, 51 tasa 0%, 52 y 53 no objeto, 54 manifiesto.</li>
@@ -121,6 +129,6 @@
 </dialog>
 
 <script src="vendor/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT"></script>
-<script src="app.js" integrity="sha384-TKXWfVWOR+PgSfBSW97urs89SNokeN+Y7MCc446hnPwDRU2OpFAjpuPCUoHKQoTz"></script>
+<script src="app.js" integrity="sha384-kot36bKNLory3yBqOVHaYJDUUWkXp00LGZ22KKAMumJmI/I9UOTSfJWNBmD6kb+x"></script>
 </body>
 </html>

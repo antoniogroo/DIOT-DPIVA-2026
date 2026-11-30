@@ -7,6 +7,7 @@ Página web para generar el archivo de carga masiva de la DIOT (layout SAT de 54
 - RFC XAXX010101000 → proveedor global (15) con operación 87.
 - Proveedores extranjeros (05): pide tipo de operación, ID fiscal, nombre y país del catálogo SAT.
 - Genera el TXT en UTF-8, importes sin decimales y manifiesto en el campo 54.
+- Dos layouts: **vigente** (54 campos, ejercicio 2025 en adelante) y **anterior** (23 campos, ejercicio 2024 y anteriores). Se elige solo según la fecha de las facturas y se puede cambiar a mano.
 
 El archivo de Excel se procesa en el navegador; no se envía a ningún servidor.
 
